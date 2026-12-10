@@ -1,0 +1,111 @@
+"use client";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Menu, PanelRightOpen } from "lucide-react";
+import Sidebar from "./Sidebar";
+import WeekCalendar from "./WeekCalendar";
+import Dashboard, { RowItem } from "./Dashboard";
+import AssistantPanel from "./AssistantPanel";
+import IntegrationModal from "./IntegrationModal";
+import ExtensionPairing from "./ExtensionPairing";
+import { fetchRecords, getToken, logout } from "@/lib/auth";
+import { buildData, demoData, Rec, Source, sources as initial, TODAY, View } from "@/lib/academicStore";
+
+type Status = "loading" | "ready" | "empty" | "error" | "demo";
+const ago = (t: number) => {
+  const m = Math.max(0, Math.round((Date.now() / 1000 - t) / 60));
+  return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
+};
+
+export default function Workspace() {
+  const router = useRouter();
+  const [mounted, setMounted] = useState(false);
+  const [date, setDate] = useState(TODAY);
+  const [view, setView] = useState<View>("home");
+  const [sources, setSources] = useState(initial);
+  const [modal, setModal] = useState<string | null>(null);
+  const [menu, setMenu] = useState(false);
+  const [chat, setChat] = useState(true);
+  const [pending, setPending] = useState<string | null>(null);
+  const [ratio, setRatio] = useState(0.55);
+  const [recs, setRecs] = useState<Rec[]>([]);
+  const [status, setStatus] = useState<Status>("loading");
+  const [batch, setBatch] = useState("A");
+  const col = useRef<HTMLDivElement>(null);
+
+  const load = useCallback(async () => {
+    setStatus("loading");
+    try { const { records } = await fetchRecords(); setRecs(records); setStatus(records.length ? "ready" : "empty"); }
+    catch { if (!getToken()) router.replace("/login"); else setStatus("error"); }
+  }, [router]);
+
+  useEffect(() => {
+    if (!getToken()) { router.replace("/login"); return; }
+    setBatch(localStorage.getItem("cai_batch") ?? "A");
+    setMounted(true);
+    load();
+  }, [load, router]);
+
+  const data = useMemo(() => (status === "demo" ? demoData : buildData(recs, batch)), [status, recs, batch]);
+  const drag = (e: React.PointerEvent) => {
+    if (e.buttons !== 1 || !col.current) return;
+    const r = col.current.getBoundingClientRect();
+    setRatio(Math.min(0.8, Math.max(0.2, (e.clientY - r.top) / r.height)));
+  };
+  const ask = (q: string) => { setChat(true); setPending(q); };
+  const active = sources.find((s) => s.id === modal);
+  if (!mounted) return null;   // the page depends on the browser's clock and token
+
+  const link = "underline hover:text-fg";
+  return (
+    <div className="fixed inset-0 flex bg-obs text-fg">
+      {menu && <div className="fixed inset-0 z-20 bg-black/50 lg:hidden" onClick={() => setMenu(false)} />}
+      <Sidebar open={menu} selected={date} onSelect={(d) => { setDate(d); setMenu(false); }} view={view}
+        onView={(v) => { setView(v); setMenu(false); }} sources={sources} onSource={(s: Source) => setModal(s.id)}
+        onLogout={() => { logout(); router.replace("/login"); }} />
+
+      <div ref={col} className="flex min-w-0 flex-1 flex-col">
+        <div className="flex items-center gap-3 border-b border-hair px-4 py-2 lg:hidden">
+          <button aria-label="Open menu" onClick={() => setMenu(true)}><Menu size={18} /></button>
+          <span className="font-semibold">CampusAI</span>
+        </div>
+        <div style={{ height: `${ratio * 100}%` }} className="min-h-0"><WeekCalendar selected={date} onSelect={setDate} data={data} /></div>
+        <div role="separator" aria-orientation="horizontal" aria-label="Resize calendar and dashboard" onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)} onPointerMove={drag}
+          className="group relative z-10 h-1.5 shrink-0 cursor-row-resize touch-none"><div className="absolute inset-x-0 top-[2px] h-px bg-hair group-hover:bg-mute" /></div>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="flex flex-wrap items-center gap-x-3 border-b border-hair px-6 py-2 text-xs text-mute">
+            {status === "loading" && "Loading your saved data..."}
+            {status === "ready" && `Last synced ${data.syncedAt ? ago(data.syncedAt) : "never"}`}
+            {status === "empty" && <span>No saved data yet. Turn on &quot;Keep my portal data&quot; in the CampusAI Extension settings, then open your portal pages with the extension on. <button className={link} onClick={() => setStatus("demo")}>View sample data</button></span>}
+            {status === "error" && <span>Could not load your data. <button className={link} onClick={load}>Retry</button></span>}
+            {status === "demo" && <span>Showing sample data. <button className={link} onClick={load}>Back to my data</button></span>}
+            <label className="ml-auto">Lab batch{" "}
+              <select value={batch} onChange={(e) => { setBatch(e.target.value); localStorage.setItem("cai_batch", e.target.value); }} className="rounded bg-act px-1 py-0.5 text-fg">
+                {["A", "B", "C"].map((b) => <option key={b}>{b}</option>)}
+              </select>
+            </label>
+          </div>
+          {view === "home" ? <Dashboard date={date} data={data} onAsk={ask} /> : (
+            <div className="p-6">
+              <button onClick={() => setView("home")} className="mb-2 text-sm text-mute hover:text-fg">Back to calendar</button>
+              <h2 className="mb-3 text-xl font-semibold capitalize">{view}</h2>
+              <ul className="divide-y divide-hair rounded-lg border border-[#282828] bg-card px-4">
+                {data.sections[view].length ? data.sections[view].map((r) => <RowItem key={r.title + r.sub} r={r} />)
+                  : <li className="py-3 text-sm text-mute">{view === "assignments" ? "Assignments will come from Google Classroom, which is not connected yet." : "Nothing saved yet. Open this page in the portal with the extension on."}</li>}
+              </ul>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <AssistantPanel open={chat} onClose={() => setChat(false)} pending={pending} onPendingDone={() => setPending(null)} data={data} />
+      {!chat && <button aria-label="Open assistant" onClick={() => setChat(true)} className="fixed right-3 top-3 z-20 rounded-md border border-hair bg-char p-2 text-mute hover:text-fg"><PanelRightOpen size={16} /></button>}
+      {active && (
+        <IntegrationModal source={active} onClose={() => setModal(null)}
+          onToggle={(id) => setSources((ss) => ss.map((s) => (s.id === id ? { ...s, consent: !s.consent } : s)))}>
+          {active.id === "ext" && <ExtensionPairing onData={load} onChange={(p) => setSources((ss) => ss.map((s) => (s.id === "ext" ? { ...s, consent: p } : s)))} />}
+        </IntegrationModal>
+      )}
+    </div>
+  );
+}

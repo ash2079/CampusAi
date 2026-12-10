@@ -1,0 +1,43 @@
+{
+  "manifest_version": 3,
+  "name": "Campus AI",
+  "version": "0.3.0",
+  "description": "Session-based AI assistant for your college portal",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://cas.mitwpu.edu.in/*",
+    "http://localhost:5000/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://cas.mitwpu.edu.in/*"
+      ],
+      "js": [
+        "interceptor.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://cas.mitwpu.edu.in/*"
+      ],
+      "js": [
+        "scraper.js",
+        "content.js",
+        "capture.js"
+      ]
+    }
+  ],
+  "externally_connectable": {
+    "matches": [
+      "http://localhost:3000/*"
+    ]
+  }
+}
