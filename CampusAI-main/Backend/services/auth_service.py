@@ -7,7 +7,7 @@ import jwt
 from flask import request, jsonify, g
 from werkzeug.security import generate_password_hash, check_password_hash
 
-DB_PATH = "accounts.db"
+DB_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "accounts.db")
 SECRET = os.getenv("JWT_SECRET")
 if not SECRET:
     raise RuntimeError("Set JWT_SECRET in .env (python -c \"import secrets;print(secrets.token_hex(32))\")")

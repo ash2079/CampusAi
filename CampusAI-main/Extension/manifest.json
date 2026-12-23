@@ -19,19 +19,8 @@
         "https://cas.mitwpu.edu.in/*"
       ],
       "js": [
-        "interceptor.js"
-      ],
-      "run_at": "document_start",
-      "world": "MAIN"
-    },
-    {
-      "matches": [
-        "https://cas.mitwpu.edu.in/*"
-      ],
-      "js": [
         "scraper.js",
-        "content.js",
-        "capture.js"
+        "content.js"
       ]
     }
   ],

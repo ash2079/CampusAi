@@ -55,6 +55,14 @@ async function handle(request, sender) {
         const data = await api('/api/chat', 'POST', { message: request.message, session_id: sid });
         return data.reply ? { success: true, reply: data.reply } : { success: false, error: data.error };
     }
+    if (request.type === 'GET_STATE') {
+    return { on: !!(await getSessions())[tabId] };
+}
+    if (request.type === 'START_SESSION') {
+        if (!(await getToken())) return { success: false, error: 'Not paired' };
+        await endSession(tabId);   // purge this tab's old session first
+        // keep the remaining lines as they are
+}
 }
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {

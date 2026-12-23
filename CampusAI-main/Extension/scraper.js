@@ -2,6 +2,8 @@
 // The portal shows each page inside the same-origin iframe "FrameContent" (server-rendered ASP.NET),
 // so data is read from tables in that frame. ONLY allowlisted pages are read; everything else
 // (profile, change-of-information, payments, ...) is never touched.
+//
+// MERGED: allowlist + normalizers from ash2079/CampusAi, background preload from main.
 
 const PAGES = [
     { id: 'fees',       entity: 'fees',       title: 'Fees payable', match: /AcademicfeesAll1\.aspx/i, normalize: 'fees', keep: /Receivable/i },
@@ -9,11 +11,14 @@ const PAGES = [
     { id: 'attendance', entity: 'attendance', title: 'Attendance',   match: /SelfAttendence\.aspx/i,        normalize: 'attendance', keep: /Subject Type/i },
     { id: 'result',     entity: 'grades',     title: 'Result sheet', match: /StudentGradeCardDetail\.aspx/i, normalize: 'result', keep: /Course\s*Code|Semester Credits Earned|Semester\s*\/\s*Trimester/i },
     { id: 'internal',   entity: 'grades',     title: 'Internal marks', match: /StudentTaskMark\.aspx/i,    normalize: 'internal', keep: /Course Code/i },
+    // Chat-context only (no normalizer, so nothing is saved to the account):
+    { id: 'notices',    entity: 'notices',    title: 'Notices and circulars', match: /noticeDetails\.aspx/i },
+    { id: 'eligibility', entity: 'grades',    title: 'End-term eligibility',  match: /StudentWiseSubjectAvailed\.aspx/i },
 ];
 
 (function () {
     const MAX_ROWS = 200, MAX_FRAME_DEPTH = 3;
-    let poller = null;
+    let poller = null, preloadToken = 0;
     const seen = new Map();   // page id -> hash of last sent content (unchanged pages are not resent)
 
     const clean = (s) => (s || '').replace(/\s+/g, ' ').trim();
@@ -63,9 +68,11 @@ const PAGES = [
 
     // keep: only tables whose header row matches are read, so other tables on the page
     // (e.g. the student-details block on the result sheet) are never sent.
-    function tablesOf(doc, keep) {
+    // visible=false is for preloaded pages: a parsed (never rendered) document has no layout,
+    // so offsetParent is always null and the visibility filter would drop every table.
+    function tablesOf(doc, keep, visible = true) {
         return [...doc.querySelectorAll('table')]
-            .filter((t) => t.offsetParent !== null && !t.querySelector('table'))   // visible, innermost only
+            .filter((t) => (!visible || t.offsetParent !== null) && !t.querySelector('table'))   // innermost only
             .map((t) => {
                 const g = gridOf(t);
                 const st = Math.max(0, g.findIndex((r) => r.some(Boolean)));         // skip blank leading rows
@@ -184,8 +191,8 @@ const PAGES = [
         const room = rest.length > 1 && /\d/.test(rest[rest.length - 1]) ? rest.pop() : '';
         return { course_code: m[1], type: m[2], batch: m[3], faculty: rest.join(' '), room };
     }
-    function extractTimetable(doc) {
-        const t = [...doc.querySelectorAll('table')].find((x) => x.offsetParent !== null &&
+    function extractTimetable(doc, visible = true) {
+        const t = [...doc.querySelectorAll('table')].find((x) => (!visible || x.offsetParent !== null) &&
             [...x.rows].some((r) => /^day$/i.test(clean(r.cells[0] && r.cells[0].innerText))));
         if (!t) return null;
         const g = gridOf(t, readPills);
@@ -221,9 +228,9 @@ const PAGES = [
     const NORMALIZERS = { attendance: normalizeAttendance, internal: normalizeInternal, fees: normalizeFees, result: normalizeResult };
     const toRecords = (page, tables) => (NORMALIZERS[page.normalize] ? tables.flatMap(NORMALIZERS[page.normalize]) : []);
 
-    function extract(page, doc) {
-        if (page.extract) return EXTRACTORS[page.extract](doc);
-        const tables = tablesOf(doc, page.keep);
+    function extract(page, doc, visible = true) {
+        if (page.extract) return EXTRACTORS[page.extract](doc, visible);
+        const tables = tablesOf(doc, page.keep, visible);
         if (page.normalize === 'result') {   // the semester is chosen in a dropdown, not in the table
             const sel = doc.querySelector('select');
             const opt = sel && sel.selectedOptions && sel.selectedOptions[0];
@@ -237,7 +244,7 @@ const PAGES = [
         for (const doc of frameDocs()) {
             const page = PAGES.find((p) => p.match.test(doc.location.href));
             if (!page) continue;                                          // not allowlisted: never read
-            if (doc.querySelector('input[type="password"]')) continue;    // never touch login pages
+            if ([...doc.querySelectorAll('input[type="password"]')].some((el) => el.offsetParent !== null)) continue;   // never touch login pages
             const ex = extract(page, doc);
             if (!ex || !ex.tables.length || !isNew(page.id, JSON.stringify(ex.tables))) continue;
             onData({   // no URL is sent: it may carry session tokens
@@ -247,16 +254,64 @@ const PAGES = [
         }
     }
 
+    // ---------- Preload (from main): read-only GETs of the allowlisted pages with the student's own cookies ----------
+    // The link comes from the portal's own menu, so the exact address (incl. MENU_CODE) is never hardcoded.
+    async function preload(onData, onProgress) {
+        const token = ++preloadToken;
+        const anchors = [document, ...frameDocs()].flatMap((d) => [...d.querySelectorAll('a[href]')]);
+        let done = 0;
+        const failed = [];
+        for (const page of PAGES) {
+            if (token !== preloadToken) return;                  // switched off meanwhile
+            const a = anchors.find((x) => page.match.test(x.getAttribute('href') || ''));
+            if (!a) { failed.push(`${page.title}: link not found`); continue; }
+            try {
+                const url = new URL(a.href, location.href);
+                if (url.origin !== location.origin) throw new Error('different site');
+                onProgress(`Loading ${page.title}...`);
+                const res = await fetch(url.href, { credentials: 'include' });
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const finalUrl = new URL(res.url);
+                if (/login|signin/i.test(finalUrl.pathname) ||
+                    (res.redirected && finalUrl.pathname.toLowerCase() !== url.pathname.toLowerCase())) {
+                    throw new Error('redirected to ' + finalUrl.pathname + ' (session not accepted)');
+                }
+                const html = await res.text();
+                if (token !== preloadToken) return;
+                const doc = new DOMParser().parseFromString(html, 'text/html');   // scripts do not run
+                
+                const ex = extract(page, doc, false);
+                const tables = (ex && ex.tables) || [];
+                const payload = {
+                    page_key: 'dom:' + page.id, kind: 'dom', title: page.title,
+                    scraped_at: new Date().toISOString(), tables, records: (ex && ex.records) || [],
+                };
+                // Lets the model say "the portal shows no data" instead of telling the student to open the page.
+                if (!tables.length) payload.text = 'This portal page loaded but shows no records.';
+                if (isNew(page.id, JSON.stringify([tables, payload.text]))) onData(payload);
+                done++;
+            } catch (e) {
+                failed.push(`${page.title}: ${e.message}`);
+                console.warn('[CampusAI] preload failed', page.title, e);
+            }
+            await new Promise((r) => setTimeout(r, 300));       // be gentle with the portal
+        }
+        if (token === preloadToken) {
+            onProgress(`Preloaded ${done} of ${PAGES.length} pages` + (failed.length ? ` (failed: ${failed.join('; ')})` : ''));
+        }
+    }
+
     function start(onData) {
         stop();
         run(onData);
         poller = setInterval(() => run(onData), 3000);   // frame content changes are invisible to observers on the main page
     }
     function stop() {
+        preloadToken++;                                   // cancels a running preload
         clearInterval(poller);
         poller = null;
         seen.clear();
     }
 
-    window.CampusScraper = { start, stop };
+    window.CampusScraper = { start, stop, preload };
 })();

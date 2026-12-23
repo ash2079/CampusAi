@@ -3,9 +3,10 @@ import json
 import re
 import sqlite3
 import time
+import os
 from contextlib import contextmanager
 
-DB_PATH = "session_data.db"
+DB_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "session_data.db")
 SESSION_TTL_SECONDS = 2 * 60 * 60   # safety net: purge sessions idle for 2 hours
 MAX_PAGES_PER_SESSION = 80          # keep only the newest N captured items per session
 MAX_CONTEXT_CHARS = 30000
@@ -37,7 +38,10 @@ def valid_session_id(session_id: str) -> bool:
 
 def purge_expired():
     with _conn() as conn:
-        conn.execute("DELETE FROM session_data WHERE updated_at < ?", (time.time() - SESSION_TTL_SECONDS,))
+        conn.execute("""DELETE FROM session_data WHERE session_id IN (
+        SELECT session_id FROM session_data
+        GROUP BY session_id HAVING MAX(updated_at) < ?)""",
+        (time.time() - SESSION_TTL_SECONDS,))
 
 
 def save_page(session_id: str, page_key: str, payload: dict, user_id: str) -> bool:
