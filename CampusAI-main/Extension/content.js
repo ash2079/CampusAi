@@ -97,8 +97,7 @@ function beginScraping(withPreload) {
 }
 
 async function enableScraping() {
-    const pairing = await send({ type: 'GET_PAIRING' });
-    if (!pairing || !pairing.paired) { statusEl.textContent = 'Pair this extension from the CampusAI web app first.'; return; }
+
     const ok = confirm(
         'Campus AI will read only your fees, timetable, attendance, results, notices and exam-eligibility pages ' +
         '(tables and text, never passwords), including a few loaded in the background, and send them to your local Campus AI server ' +

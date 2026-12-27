@@ -95,3 +95,8 @@ def get_context(session_id: str, user_id: str) -> str:
                 + f"Page text: {p.get('text', '')}"
             )
     return "\n\n".join(parts)[:MAX_CONTEXT_CHARS]
+
+def _claim(conn, session_id, user_id):
+    if user_id:
+        conn.execute("UPDATE session_data SET user_id=? WHERE session_id=? AND user_id=''",
+                     (user_id, session_id))

@@ -10,10 +10,12 @@ async function setSessions(s) { await chrome.storage.session.set({ sessions: s }
 
 async function api(path, method, body) {
     const token = await getToken();
-    if (!token) throw new Error('Not paired');
     const res = await fetch(API + path, {
         method,
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: {
+            'Content-Type': 'application/json',
+            ...(token && { Authorization: `Bearer ${token}` }),
+        },
         body: body ? JSON.stringify(body) : undefined,
     });
     if (res.status === 401) await chrome.storage.local.remove('cai_token'); // revoked or expired: unpair locally

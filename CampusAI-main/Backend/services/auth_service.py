@@ -75,11 +75,14 @@ def _active(jti):
     return bool(r) and not r[0]
 
 
-def require_auth(kinds=("web", "ext")):
+def require_auth(kinds=("web", "ext"), optional=False):
     def deco(f):
         @wraps(f)
         def wrapper(*a, **kw):
             h = request.headers.get("Authorization", "")
+            if not h and optional:
+                g.user_id, g.kind = "", "guest"
+                return f(*a, **kw)
             if not h.startswith("Bearer "):
                 return jsonify(error="Missing token"), 401
             try:
