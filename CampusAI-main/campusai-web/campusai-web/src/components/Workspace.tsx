@@ -9,6 +9,7 @@ import AssistantPanel from "./AssistantPanel";
 import IntegrationModal from "./IntegrationModal";
 import ExtensionPairing from "./ExtensionPairing";
 import { fetchRecords, getToken, logout } from "@/lib/auth";
+import { connectGoogle, googleApi } from "@/lib/google";
 import { buildData, demoData, Rec, Source, sources as initial, TODAY, View } from "@/lib/academicStore";
 
 type Status = "loading" | "ready" | "empty" | "error" | "demo";
@@ -45,6 +46,13 @@ export default function Workspace() {
     setMounted(true);
     load();
   }, [load, router]);
+    useEffect(() => {
+    if (!mounted) return;
+    googleApi("/api/google/status")
+      .then(({ connected }) => setSources((ss) => ss.map((s) =>
+        s.id === "gmail" || s.id === "classroom" ? { ...s, consent: connected.includes(s.id) } : s)))
+      .catch((e) => console.error(e));
+  }, [mounted]);
 
   const data = useMemo(() => (status === "demo" ? demoData : buildData(recs, batch)), [status, recs, batch]);
   const drag = (e: React.PointerEvent) => {
@@ -54,6 +62,20 @@ export default function Workspace() {
   };
   const ask = (q: string) => { setChat(true); setPending(q); };
   const active = sources.find((s) => s.id === modal);
+    async function toggleSource(id: string) {
+    const flip = () => setSources((ss) => ss.map((s) => (s.id === id ? { ...s, consent: !s.consent } : s)));
+    if (id !== "gmail" && id !== "classroom") return flip();
+    try {
+      if (sources.find((s) => s.id === id)?.consent) {
+        await googleApi(`/api/google/${id}`, "DELETE");
+        flip();
+      } else {
+        await connectGoogle(id);   // sends you to Google's sign-in page
+      }
+    } catch (e) {
+      alert((e as Error).message);
+    }
+  }
   if (!mounted) return null;   // the page depends on the browser's clock and token
 
   const link = "underline hover:text-fg";
@@ -102,7 +124,7 @@ export default function Workspace() {
       {!chat && <button aria-label="Open assistant" onClick={() => setChat(true)} className="fixed right-3 top-3 z-20 rounded-md border border-hair bg-char p-2 text-mute hover:text-fg"><PanelRightOpen size={16} /></button>}
       {active && (
         <IntegrationModal source={active} onClose={() => setModal(null)}
-          onToggle={(id) => setSources((ss) => ss.map((s) => (s.id === id ? { ...s, consent: !s.consent } : s)))}>
+          onToggle={toggleSource}>
           {active.id === "ext" && <ExtensionPairing onData={load} onChange={(p) => setSources((ss) => ss.map((s) => (s.id === "ext" ? { ...s, consent: p } : s)))} />}
         </IntegrationModal>
       )}

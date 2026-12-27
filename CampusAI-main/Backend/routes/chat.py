@@ -1,6 +1,10 @@
+import json
+from datetime import date
+from services import records_service as rec
 from flask import Blueprint, request, jsonify, g
 from services.gemini_service import ask_gemini
 from services import session_store
+from services import google_service as gs
 from services.auth_service import require_auth
 
 chat_bp = Blueprint("chat", __name__)
@@ -19,4 +23,16 @@ def chat():
     if session_id and session_store.valid_session_id(session_id):
         context = session_store.get_context(session_id, g.user_id)
 
-    return jsonify({"reply": ask_gemini(user_message, context)})
+    if g.kind == "web":
+        context += f"\n\nToday is {date.today():%A, %d %B %Y}."
+        saved = rec.list_records(g.user_id)
+        if saved:
+            context += "\n\n### Saved portal data\n" + "\n".join(
+                f"{r['entity']}: {json.dumps(r['data'])}" for r in saved)
+        for fetch in (gs.classroom_context, gs.gmail_context):
+            try:
+                context += "\n\n" + fetch(g.user_id)
+            except Exception as e:
+                print("[google]", e)
+                
+    return jsonify({"reply": ask_gemini(user_message, context.strip())})

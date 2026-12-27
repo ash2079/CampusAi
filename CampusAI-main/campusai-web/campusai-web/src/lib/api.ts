@@ -1,6 +1,6 @@
 import { answer, StudentData } from "@/lib/academicStore";
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000";
-export const USE_BACKEND = false; // flip when the backend answers from the user's stored records
+export const USE_BACKEND = true; // flip when the backend answers from the user's stored records
 
 async function post<T>(path: string, body: unknown, token?: string): Promise<T> {
   const res = await fetch(BASE + path, {
