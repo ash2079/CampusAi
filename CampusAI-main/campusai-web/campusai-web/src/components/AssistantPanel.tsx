@@ -11,6 +11,7 @@ export default function AssistantPanel({ open, onClose, pending, onPendingDone, 
 }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
+  const [width, setWidth] = useState(340);
   const end = useRef<HTMLDivElement>(null);
 
   async function send(text: string) {
@@ -25,7 +26,12 @@ export default function AssistantPanel({ open, onClose, pending, onPendingDone, 
   useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs]);
 
   return (
-    <aside aria-label="Assistant" className={`fixed inset-y-0 right-0 z-30 flex w-[340px] max-w-full flex-col border-l border-hair bg-char transition-transform lg:static lg:translate-x-0 ${open ? "translate-x-0" : "translate-x-full lg:hidden"}`}>
+    <aside aria-label="Assistant" style={{ width }}
+  className={`fixed inset-y-0 right-0 z-30 flex max-w-full flex-col border-l border-hair bg-char transition-transform lg:relative lg:translate-x-0 ${open ? "translate-x-0" : "translate-x-full lg:hidden"}`}>
+      <div role="separator" aria-orientation="vertical" aria-label="Resize assistant"
+        onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); }}
+        onPointerMove={(e) => { if (e.buttons === 1) setWidth(Math.min(600, Math.max(260, window.innerWidth - e.clientX))); }}
+        className="absolute inset-y-0 left-0 hidden w-1.5 cursor-col-resize touch-none bg-act hover:bg-mute lg:block" />
       <header className="flex items-center justify-between border-b border-hair px-5 py-3.5">
         <span className="font-semibold">Assistant</span>
         <button aria-label="Close assistant" onClick={onClose} className="text-mute hover:text-fg"><X size={16} /></button>

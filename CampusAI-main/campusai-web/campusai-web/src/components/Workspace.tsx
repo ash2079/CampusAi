@@ -114,26 +114,30 @@ export default function Workspace() {
         onView={(v) => { setView(v); setMenu(false); }} sources={sources} onSource={(s: Source) => setModal(s.id)}
         onLogout={() => { logout(); router.replace("/login"); }} />
 
-      <div ref={col} className="flex min-w-0 flex-1 flex-col">
+      <div ref={col} className={`flex min-w-0 flex-1 flex-col ${chat ? "" : "[&_section>header]:pr-16"}`}>
         <div className="flex items-center gap-3 border-b border-hair px-4 py-2 lg:hidden">
           <button aria-label="Open menu" onClick={() => setMenu(true)}><Menu size={18} /></button>
           <span className="font-semibold">CampusAI</span>
         </div>
         <div style={{ height: `${ratio * 100}%` }} className="min-h-0"><WeekCalendar selected={date} onSelect={setDate} data={data} /></div>
         <div role="separator" aria-orientation="horizontal" aria-label="Resize calendar and dashboard" onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)} onPointerMove={drag}
-          className="group relative z-10 h-1.5 shrink-0 cursor-row-resize touch-none"><div className="absolute inset-x-0 top-[2px] h-px bg-hair group-hover:bg-mute" /></div>
+         className="group relative z-10 flex h-3 shrink-0 cursor-row-resize touch-none items-center justify-center border-y border-hair bg-card hover:bg-act">
+         <div className="h-1 w-12 rounded-full bg-mute group-hover:bg-fg" />
+        </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="flex flex-wrap items-center gap-x-3 border-b border-hair px-6 py-2 text-xs text-mute">
-            {status === "loading" && "Loading your saved data..."}
-            {status === "ready" && `Last synced ${data.syncedAt ? ago(data.syncedAt) : "never"}`}
-            {status === "empty" && <span>No saved data yet. Turn on &quot;Keep my portal data&quot; in the CampusAI Extension settings, then open your portal pages with the extension on. <button className={link} onClick={() => setStatus("demo")}>View sample data</button></span>}
-            {status === "error" && <span>Could not load your data. <button className={link} onClick={load}>Retry</button></span>}
-            {status === "demo" && <span>Showing sample data. <button className={link} onClick={load}>Back to my data</button></span>}
-            <label className="ml-auto">Lab batch{" "}
-              <select value={batch} onChange={(e) => { setBatch(e.target.value); localStorage.setItem("cai_batch", e.target.value); }} className="rounded bg-act px-1 py-0.5 text-fg">
+            <label>Lab batch{" "}
+             <select value={batch} onChange={(e) => { setBatch(e.target.value); localStorage.setItem("cai_batch", e.target.value); }} className="rounded bg-act px-1 py-0.5 text-fg">
                 {["A", "B", "C"].map((b) => <option key={b}>{b}</option>)}
-              </select>
+             </select>
             </label>
+            <div className="ml-auto">
+                {status === "loading" && "Loading your saved data..."}
+                {status === "ready" && `Last synced ${data.syncedAt ? ago(data.syncedAt) : "never"}`}
+                {status === "empty" && <span>No saved data yet. Turn on &quot;Keep my portal data&quot; in the CampusAI Extension settings, then open your portal pages with the extension on. <button className={link} onClick={() => setStatus("demo")}>View sample data</button></span>}
+                {status === "error" && <span>Could not load your data. <button className={link} onClick={load}>Retry</button></span>}
+                {status === "demo" && <span>Showing sample data. <button className={link} onClick={load}>Back to my data</button></span>}
+            </div>
           </div>
           {view !== "assignments" && linked && (classroomError || !!classroom?.failed.length) && <p className="border-b border-hair px-6 py-2 text-xs text-coral">{classroomNote}</p>}
           {view === "home" ? <Dashboard date={date} data={data} onAsk={ask} /> : view === "assignments" ? <Assignments list={classroom?.assignments ?? []} note={classroomNote} onChange={changeAssignment} onBack={() => setView("home")} /> : view === "mail" ? <Mail linked={sources.some((s) => s.id === "gmail" && s.consent)} onBack={() => setView("home")} /> : (
