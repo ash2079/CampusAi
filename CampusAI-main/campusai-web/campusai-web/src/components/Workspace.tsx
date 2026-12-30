@@ -10,7 +10,7 @@ import IntegrationModal from "./IntegrationModal";
 import ExtensionPairing from "./ExtensionPairing";
 import { fetchRecords, getToken, logout } from "@/lib/auth";
 import { connectGoogle, googleApi } from "@/lib/google";
-import { buildData, demoData, Rec, Source, sources as initial, TODAY, View } from "@/lib/academicStore";
+import { buildData, demoData, Rec, Source, sources as initial, TODAY, View, Classroom, withAssignments } from "@/lib/academicStore";
 
 type Status = "loading" | "ready" | "empty" | "error" | "demo";
 const ago = (t: number) => {
@@ -33,6 +33,19 @@ export default function Workspace() {
   const [status, setStatus] = useState<Status>("loading");
   const [batch, setBatch] = useState("A");
   const col = useRef<HTMLDivElement>(null);
+  const [classroom, setClassroom] = useState<Classroom | null>(null);
+  const [classroomError, setClassroomError] = useState("");
+  const linked = sources.some((s) => s.id === "classroom" && s.consent);
+
+  useEffect(() => {
+    setClassroom(null); setClassroomError("");
+    if (!linked) return;
+    let stale = false;
+    googleApi("/api/google/classroom/assignments")
+      .then((r) => { if (!stale) setClassroom(r); })
+      .catch((e) => { if (!stale) setClassroomError(e.message); });
+    return () => { stale = true; };
+  }, [linked]);
 
   const load = useCallback(async () => {
     setStatus("loading");
@@ -54,7 +67,9 @@ export default function Workspace() {
       .catch((e) => console.error(e));
   }, [mounted]);
 
-  const data = useMemo(() => (status === "demo" ? demoData : buildData(recs, batch)), [status, recs, batch]);
+  const data = useMemo(() => (status === "demo" ? demoData : withAssignments(buildData(recs, batch), classroom?.assignments ?? [])), [status, recs, batch, classroom]);
+  const classroomNote = !linked ? "Connect Google Classroom to see assignments."
+    : classroomError || (!classroom ? "Loading from Classroom..." : classroom.failed.length ? `Could not load: ${classroom.failed.join(", ")}` : "");
   const drag = (e: React.PointerEvent) => {
     if (e.buttons !== 1 || !col.current) return;
     const r = col.current.getBoundingClientRect();
@@ -107,13 +122,14 @@ export default function Workspace() {
               </select>
             </label>
           </div>
+          {linked && (classroomError || !!classroom?.failed.length) && <p className="border-b border-hair px-6 py-2 text-xs text-coral">{classroomNote}</p>}
           {view === "home" ? <Dashboard date={date} data={data} onAsk={ask} /> : (
             <div className="p-6">
               <button onClick={() => setView("home")} className="mb-2 text-sm text-mute hover:text-fg">Back to calendar</button>
               <h2 className="mb-3 text-xl font-semibold capitalize">{view}</h2>
               <ul className="divide-y divide-hair rounded-lg border border-[#282828] bg-card px-4">
-                {data.sections[view].length ? data.sections[view].map((r) => <RowItem key={r.title + r.sub} r={r} />)
-                  : <li className="py-3 text-sm text-mute">{view === "assignments" ? "Assignments will come from Google Classroom, which is not connected yet." : "Nothing saved yet. Open this page in the portal with the extension on."}</li>}
+                                {data.sections[view].length ? data.sections[view].map((r, i) => <RowItem key={`${i}-${r.title}`} r={r} />)
+                  : <li className="py-3 text-sm text-mute">{view === "assignments" ? classroomNote || "No assignments found in Classroom." : "Nothing saved yet. Open this page in the portal with the extension on."}</li>}
               </ul>
             </div>
           )}

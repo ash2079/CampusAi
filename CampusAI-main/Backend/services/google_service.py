@@ -3,6 +3,7 @@ from urllib.parse import urlencode
 import jwt
 from services.auth_service import db, SECRET
 from services.records_service import _fernet
+from datetime import datetime, timedelta, timezone
 
 P = "https://www.googleapis.com/auth/"
 SCOPES = {
@@ -80,18 +81,71 @@ def gmail_context(user_id):
         out.append(f"{h.get('Date')} | {h.get('From')} | {h.get('Subject')} | {d.get('snippet')}")
     return "### College email\n" + "\n".join(out)
 
-def classroom_context(user_id):
+IST = timezone(timedelta(hours=5, minutes=30))   # fixed offset: India has no daylight saving
+DONE = {"TURNED_IN", "RETURNED"}
+MAX_CONTEXT_ITEMS = 200
+
+class ClassroomError(Exception):
+    pass
+
+def _pages(token, url, key, **params):
+    while True:
+        data = _get(token, url, **params)
+        yield from data.get(key, [])
+        if not data.get("nextPageToken"):
+            return
+        params["pageToken"] = data["nextPageToken"]
+
+def _due_ist(work):
+    d, t = work.get("dueDate"), work.get("dueTime", {})
+    if not d:
+        return None
+    utc = datetime(d["year"], d["month"], d["day"], t.get("hours", 0), t.get("minutes", 0), tzinfo=timezone.utc)
+    return utc.astimezone(IST).isoformat()
+
+def classroom_assignments(user_id):
+    """All coursework of active courses. A course that fails is listed in `failed`, not dropped silently."""
+    if "classroom" not in connected(user_id):
+        return {"connected": False, "assignments": [], "failed": []}
     tok = _access(user_id, "classroom")
     if not tok:
-        return ""
+        raise ClassroomError("Google sign-in failed. Reconnect Classroom.")
     base = "https://classroom.googleapis.com/v1/courses"
-    out = []
-    for c in _get(tok, base, studentId="me", courseStates="ACTIVE").get("courses", []):
+    try:
+        courses = list(_pages(tok, base, "courses", studentId="me", courseStates="ACTIVE"))
+    except requests.RequestException as e:
+        raise ClassroomError("Could not reach Google Classroom.") from e
+    items, failed = [], []
+    for c in courses:
         url = f"{base}/{c['id']}/courseWork"
-        subs = _get(tok, url + "/-/studentSubmissions", userId="me").get("studentSubmissions", [])
-        state = {s["courseWorkId"]: s["state"] for s in subs}
-        for w in _get(tok, url, orderBy="dueDate desc", pageSize=10).get("courseWork", []):
-            d, t = w.get("dueDate"), w.get("dueTime", {})
-            due = f"{d['year']}-{d['month']:02}-{d['day']:02} {t.get('hours', 0):02}:{t.get('minutes', 0):02} UTC" if d else "none"
-            out.append(f"{c['name']} | {w['title']} | due {due} | {state.get(w['id'], 'UNKNOWN')}")
-    return "### Classroom\n" + "\n".join(out)
+        try:
+            subs = {s["courseWorkId"]: s for s in _pages(tok, url + "/-/studentSubmissions", "studentSubmissions", userId="me")}
+            work = list(_pages(tok, url, "courseWork"))
+        except requests.RequestException as e:
+            print("[classroom]", c.get("name"), e)
+            failed.append(c["name"])
+            continue
+        for w in work:
+            sub = subs.get(w["id"], {})
+            items.append({"id": f"{c['id']}:{w['id']}", "course": c["name"], "title": w["title"], "due": _due_ist(w),
+                          "state": sub.get("state", "UNKNOWN"), "late": sub.get("late", False),
+                          "link": w.get("alternateLink")})
+    items.sort(key=lambda a: a["due"] or "9999")
+    return {"connected": True, "assignments": items, "failed": failed}
+
+def classroom_context(user_id):
+    r = classroom_assignments(user_id)
+    if not r["connected"]:
+        return ""
+    # pending first (newest deadlines first), then finished work
+    items = sorted(r["assignments"], key=lambda a: a["due"] or "", reverse=True)
+    items.sort(key=lambda a: a["state"] in DONE)
+    out = ["### Classroom (due times are IST)"]
+    for a in items[:MAX_CONTEXT_ITEMS]:
+        due = a["due"][:16].replace("T", " ") + " IST" if a["due"] else "none"
+        out.append(f"{a['course']} | {a['title']} | due {due} | {a['state']}{' | late' if a['late'] else ''}")
+    if len(items) > MAX_CONTEXT_ITEMS:
+        out.append(f"{len(items) - MAX_CONTEXT_ITEMS} older items are not listed.")
+    if r["failed"]:
+        out.append(f"Could not load: {', '.join(r['failed'])}. Tell the student this list is incomplete.")
+    return "\n".join(out)

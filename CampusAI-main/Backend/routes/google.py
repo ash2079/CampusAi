@@ -9,6 +9,16 @@ google_bp = Blueprint("google", __name__)
 def status():
     return jsonify(connected=gs.connected(g.user_id))
 
+@google_bp.get("/api/google/classroom/assignments")
+@require_auth(("web",))
+def assignments():
+    if not rec.is_granted(g.user_id, "classroom"):
+        return jsonify(connected=False, assignments=[], failed=[])
+    try:
+        return jsonify(gs.classroom_assignments(g.user_id))
+    except gs.ClassroomError as e:
+        return jsonify(error=str(e)), 502
+    
 @google_bp.get("/api/google/<feature>/connect")
 @require_auth(("web",))
 def connect(feature):

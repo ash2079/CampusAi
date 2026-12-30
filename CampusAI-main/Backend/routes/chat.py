@@ -1,5 +1,5 @@
 import json
-from datetime import date
+from datetime import datetime
 from services import records_service as rec
 from flask import Blueprint, request, jsonify, g
 from services.gemini_service import ask_gemini
@@ -24,7 +24,7 @@ def chat():
         context = session_store.get_context(session_id, g.user_id)
 
     if g.kind == "web":
-        context += f"\n\nToday is {date.today():%A, %d %B %Y}."
+        context += f"\n\nNow it is {datetime.now(gs.IST):%A, %d %B %Y, %H:%M} IST."
         saved = rec.list_records(g.user_id)
         if saved:
             context += "\n\n### Saved portal data\n" + "\n".join(
@@ -34,5 +34,7 @@ def chat():
                 context += "\n\n" + fetch(g.user_id)
             except Exception as e:
                 print("[google]", e)
-                
+                name = fetch.__name__.split("_")[0].title()
+                context += f"\n\n{name} could not be loaded right now. Tell the student if the question needs it."
+
     return jsonify({"reply": ask_gemini(user_message, context.strip())})
