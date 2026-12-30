@@ -1,5 +1,5 @@
 from flask import Blueprint, request, jsonify, g
-from services import google_service as gs, records_service as rec
+from services import google_service as gs, records_service as rec, overrides_service
 from services.auth_service import require_auth
 
 google_bp = Blueprint("google", __name__)
@@ -19,6 +19,16 @@ def assignments():
     except gs.ClassroomError as e:
         return jsonify(error=str(e)), 502
     
+@google_bp.put("/api/google/classroom/overrides")
+@require_auth(("web",))
+def override():
+    b = request.get_json(silent=True) or {}
+    try:
+        overrides_service.save(g.user_id, b.get("id"), b.get("status"), b.get("hidden"))
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+    return jsonify(ok=True)   
+ 
 @google_bp.get("/api/google/<feature>/connect")
 @require_auth(("web",))
 def connect(feature):

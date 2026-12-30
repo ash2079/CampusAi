@@ -24,6 +24,7 @@ def db():
     c.execute("CREATE TABLE IF NOT EXISTS consent_log (user_id TEXT NOT NULL, feature TEXT NOT NULL, granted INTEGER NOT NULL, at REAL NOT NULL)")
     c.execute("CREATE TABLE IF NOT EXISTS records (user_id TEXT NOT NULL, entity TEXT NOT NULL, ext_id TEXT NOT NULL, source TEXT NOT NULL, payload TEXT NOT NULL, item_date TEXT, synced_at REAL NOT NULL, PRIMARY KEY (user_id, entity, source, ext_id))")
     c.execute("CREATE TABLE IF NOT EXISTS google_tokens (user_id TEXT, feature TEXT, token TEXT, PRIMARY KEY (user_id, feature))")
+    c.execute("CREATE TABLE IF NOT EXISTS classroom_overrides (user_id TEXT NOT NULL, item_id TEXT NOT NULL, status TEXT, hidden INTEGER NOT NULL, PRIMARY KEY (user_id, item_id))")
     try:
         yield c
         c.commit()
@@ -108,6 +109,6 @@ def verify_password(user_id, password):
 
 def delete_user(user_id):
     with db() as c:
-        for t in ("records", "consent_log", "consents", "pairings", "google_tokens"):
+        for t in ("records", "consent_log", "consents", "pairings", "google_tokens", "classroom_overrides"):
             c.execute(f"DELETE FROM {t} WHERE user_id=?", (user_id,))
         c.execute("DELETE FROM users WHERE id=?", (user_id,))

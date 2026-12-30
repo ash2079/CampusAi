@@ -3,7 +3,9 @@ from urllib.parse import urlencode
 import jwt
 from services.auth_service import db, SECRET
 from services.records_service import _fernet
+from services import overrides_service
 from datetime import datetime, timedelta, timezone
+
 
 P = "https://www.googleapis.com/auth/"
 SCOPES = {
@@ -130,20 +132,27 @@ def classroom_assignments(user_id):
             items.append({"id": f"{c['id']}:{w['id']}", "course": c["name"], "title": w["title"], "due": _due_ist(w),
                           "state": sub.get("state", "UNKNOWN"), "late": sub.get("late", False),
                           "link": w.get("alternateLink")})
+    mine = overrides_service.get_all(user_id)
+    for a in items:
+        a.update(mine.get(a["id"], {"override": None, "hidden": False}))
     items.sort(key=lambda a: a["due"] or "9999")
     return {"connected": True, "assignments": items, "failed": failed}
+
+def is_done(a):
+    """The student's own choice wins over Classroom's state."""
+    return a["override"] == "done" if a["override"] else a["state"] in DONE
 
 def classroom_context(user_id):
     r = classroom_assignments(user_id)
     if not r["connected"]:
         return ""
     # pending first (newest deadlines first), then finished work
-    items = sorted(r["assignments"], key=lambda a: a["due"] or "", reverse=True)
-    items.sort(key=lambda a: a["state"] in DONE)
+    items = sorted((a for a in r["assignments"] if not a["hidden"]), key=lambda a: a["due"] or "", reverse=True)
+    items.sort(key=is_done)
     out = ["### Classroom (due times are IST)"]
     for a in items[:MAX_CONTEXT_ITEMS]:
         due = a["due"][:16].replace("T", " ") + " IST" if a["due"] else "none"
-        out.append(f"{a['course']} | {a['title']} | due {due} | {a['state']}{' | late' if a['late'] else ''}")
+        out.append(f"{a['course']} | {a['title']} | due {due} | {'COMPLETED' if is_done(a) else 'NOT COMPLETED'}{' | late' if a['late'] else ''}")
     if len(items) > MAX_CONTEXT_ITEMS:
         out.append(f"{len(items) - MAX_CONTEXT_ITEMS} older items are not listed.")
     if r["failed"]:

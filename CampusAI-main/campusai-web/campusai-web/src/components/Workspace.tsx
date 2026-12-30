@@ -6,11 +6,12 @@ import Sidebar from "./Sidebar";
 import WeekCalendar from "./WeekCalendar";
 import Dashboard, { RowItem } from "./Dashboard";
 import AssistantPanel from "./AssistantPanel";
+import Assignments, { Change } from "./Assignments";
 import IntegrationModal from "./IntegrationModal";
 import ExtensionPairing from "./ExtensionPairing";
 import { fetchRecords, getToken, logout } from "@/lib/auth";
 import { connectGoogle, googleApi } from "@/lib/google";
-import { buildData, demoData, Rec, Source, sources as initial, TODAY, View, Classroom, withAssignments } from "@/lib/academicStore";
+import { buildData, demoData, Rec, Source, sources as initial, TODAY, View, Classroom, withAssignments, Assignment } from "@/lib/academicStore";
 
 type Status = "loading" | "ready" | "empty" | "error" | "demo";
 const ago = (t: number) => {
@@ -70,6 +71,17 @@ export default function Workspace() {
   const data = useMemo(() => (status === "demo" ? demoData : withAssignments(buildData(recs, batch), classroom?.assignments ?? [])), [status, recs, batch, classroom]);
   const classroomNote = !linked ? "Connect Google Classroom to see assignments."
     : classroomError || (!classroom ? "Loading from Classroom..." : classroom.failed.length ? `Could not load: ${classroom.failed.join(", ")}` : "");
+    async function changeAssignment(a: Assignment, change: Change) {
+    const put = (next: Assignment) => setClassroom((c) => c && { ...c, assignments: c.assignments.map((x) => (x.id === next.id ? next : x)) });
+    const next = { ...a, ...change };
+    put(next);   // update the screen first, undo if the save fails
+    try {
+      await googleApi("/api/google/classroom/overrides", "PUT", { id: next.id, status: next.override, hidden: next.hidden });
+    } catch (e) {
+      put(a);
+      alert(`Could not save: ${(e as Error).message}`);
+    }
+  }
   const drag = (e: React.PointerEvent) => {
     if (e.buttons !== 1 || !col.current) return;
     const r = col.current.getBoundingClientRect();
@@ -122,14 +134,14 @@ export default function Workspace() {
               </select>
             </label>
           </div>
-          {linked && (classroomError || !!classroom?.failed.length) && <p className="border-b border-hair px-6 py-2 text-xs text-coral">{classroomNote}</p>}
-          {view === "home" ? <Dashboard date={date} data={data} onAsk={ask} /> : (
+          {view !== "assignments" && linked && (classroomError || !!classroom?.failed.length) && <p className="border-b border-hair px-6 py-2 text-xs text-coral">{classroomNote}</p>}
+          {view === "home" ? <Dashboard date={date} data={data} onAsk={ask} /> : view === "assignments" ? <Assignments list={classroom?.assignments ?? []} note={classroomNote} onChange={changeAssignment} onBack={() => setView("home")} /> : (
             <div className="p-6">
               <button onClick={() => setView("home")} className="mb-2 text-sm text-mute hover:text-fg">Back to calendar</button>
               <h2 className="mb-3 text-xl font-semibold capitalize">{view}</h2>
               <ul className="divide-y divide-hair rounded-lg border border-[#282828] bg-card px-4">
-                                {data.sections[view].length ? data.sections[view].map((r, i) => <RowItem key={`${i}-${r.title}`} r={r} />)
-                  : <li className="py-3 text-sm text-mute">{view === "assignments" ? classroomNote || "No assignments found in Classroom." : "Nothing saved yet. Open this page in the portal with the extension on."}</li>}
+                  {data.sections[view].length ? data.sections[view].map((r, i) => <RowItem key={`${i}-${r.title}`} r={r} />)
+                : <li className="py-3 text-sm text-mute">Nothing saved yet. Open this page in the portal with the extension on.</li>}
               </ul>
             </div>
           )}

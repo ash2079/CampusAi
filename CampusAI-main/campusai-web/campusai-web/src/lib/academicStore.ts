@@ -110,22 +110,21 @@ export function answer(q: string, d: StudentData): string {
 }
 
 // ---- Google Classroom: fetched live, never stored ----
-export interface Assignment { id: string; course: string; title: string; due: string | null; state: string; late: boolean; link: string | null }
+export interface Assignment { id: string; course: string; title: string; due: string | null; state: string; late: boolean; link: string | null; override: "done" | "pending" | null; hidden: boolean }
 export interface Classroom { connected: boolean; assignments: Assignment[]; failed: string[] }
 
+// the student's own choice wins over Classroom's state
+export const isDone = (a: Assignment) => (a.override ? a.override === "done" : a.state === "TURNED_IN" || a.state === "RETURNED");
+export const isOverdue = (a: Assignment) => !isDone(a) && !!a.due && Date.parse(a.due) < Date.now();
+export const dueLabel = (a: Assignment) => (a.due ? `${longDate(a.due.slice(0, 10))}, ${a.due.slice(11, 16)}` : "No due date");
+
 export function withAssignments(data: StudentData, list: Assignment[]): StudentData {
-  const now = Date.now(), monthAgo = now - 30 * 864e5;
-  const done = (a: Assignment) => a.state === "TURNED_IN" || a.state === "RETURNED";
-  const row = (a: Assignment): Row => {
-    const over = !done(a) && !!a.due && Date.parse(a.due) < now;
-    const when = a.due ? `${longDate(a.due.slice(0, 10))}, ${a.due.slice(11, 16)}` : "No due date";
-    return { title: a.title, sub: a.course, right: done(a) ? "Submitted" : over ? `Overdue, ${when}` : when, danger: over };
-  };
-  const pending = list.filter((a) => !done(a));
+  const monthAgo = Date.now() - 30 * 864e5;
+  const pending = list.filter((a) => !a.hidden && !isDone(a));
+  const row = (a: Assignment): Row => ({ title: a.title, sub: a.course, right: isOverdue(a) ? `Overdue, ${dueLabel(a)}` : dueLabel(a), danger: isOverdue(a) });
   return {
     ...data,
     // only the last 30 days of overdue work, so old items do not bury upcoming ones
     dueSoon: [...pending.filter((a) => a.due && Date.parse(a.due) > monthAgo).map(row), ...data.dueSoon],
-    sections: { ...data.sections, assignments: [...pending, ...list.filter(done)].map(row) },
   };
 }
