@@ -24,7 +24,7 @@ export interface StudentData {
 
 export const sources: Source[] = [
   { id: "ext", name: "CampusAI Extension", consent: false, lastSynced: "", note: "Portal data (fees, timetable, attendance, results) is read only while the extension is on and only from those pages." },
-  { id: "classroom", name: "Google Classroom", consent: false, lastSynced: "Not connected", note: "Courses and assignments. Coming soon." },
+  { id: "classroom", name: "Google Classroom", consent: false, lastSynced: "Not connected", note: "Courses and assignments." },
   { id: "gmail", name: "Gmail", consent: false, lastSynced: "Not connected", note: "College mail summaries. Coming soon." },
   { id: "nblm", name: "NotebookLM", consent: false, lastSynced: "Not connected", note: "Study notebooks. Coming soon." },
   { id: "notepad", name: "Notepad", consent: false, lastSynced: "Not connected", note: "Personal notes. Coming soon." },

@@ -13,7 +13,7 @@ export default function IntegrationModal({ source, onToggle, onClose, children }
         <p className="mb-4 text-sm text-mute">{source.note}</p>
         <dl className="mb-4 space-y-1 text-sm">
           <div className="flex justify-between"><dt className="text-mute">Status</dt><dd>{source.consent ? "Syncing" : "Paused"}</dd></div>
-          <div className="flex justify-between"><dt className="text-mute">Last synced</dt><dd>{source.consent ? source.lastSynced : "Not syncing"}</dd></div>
+          <div className="flex justify-between"><dt className="text-mute">Last synced</dt><dd>{!source.consent ? "Not syncing" : source.id === "classroom" || source.id === "gmail" ? "Fetched when you ask" : source.lastSynced}</dd></div>
         </dl>
         {source.id !== "ext" && <label className="flex cursor-pointer items-start gap-3 rounded-md bg-card p-3 text-sm">
           <input type="checkbox" checked={source.consent} onChange={() => onToggle(source.id)} className="mt-0.5 h-4 w-4 accent-[#2ECC71]" />

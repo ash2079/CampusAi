@@ -32,8 +32,15 @@ def finish(user_id, code, state):
     if s.get("kind") != "oauth" or s["sub"] != user_id:
         raise ValueError("State mismatch")
     t = _token(code=code, grant_type="authorization_code", redirect_uri=os.getenv("GOOGLE_REDIRECT_URI"))
-    if "refresh_token" not in t or not set(SCOPES[s["f"]]) <= set(t.get("scope", "").split()):
-        raise ValueError("Permission not granted")
+    if "refresh_token" not in t:
+        raise ValueError(f"Token error: {t.get('error')} {t.get('error_description', '')}")
+    granted = set(t.get("scope", "").split())
+    # Google sometimes reports the coursework permission under this other name
+    if P + "classroom.student-submissions.me.readonly" in granted:
+        granted.add(P + "classroom.coursework.me.readonly")
+    missing = set(SCOPES[s["f"]]) - granted
+    if missing:
+        raise ValueError("Missing: " + ", ".join(x.rsplit("/", 1)[1] for x in missing))
     _db_exec("INSERT OR REPLACE INTO google_tokens VALUES (?,?,?)",
              (user_id, s["f"], _fernet.encrypt(t["refresh_token"].encode()).decode()))
     return s["f"]
