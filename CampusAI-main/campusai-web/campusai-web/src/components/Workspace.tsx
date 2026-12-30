@@ -7,6 +7,7 @@ import WeekCalendar from "./WeekCalendar";
 import Dashboard, { RowItem } from "./Dashboard";
 import AssistantPanel from "./AssistantPanel";
 import Assignments, { Change } from "./Assignments";
+import Mail from "./Mail";
 import IntegrationModal from "./IntegrationModal";
 import ExtensionPairing from "./ExtensionPairing";
 import { fetchRecords, getToken, logout } from "@/lib/auth";
@@ -135,7 +136,7 @@ export default function Workspace() {
             </label>
           </div>
           {view !== "assignments" && linked && (classroomError || !!classroom?.failed.length) && <p className="border-b border-hair px-6 py-2 text-xs text-coral">{classroomNote}</p>}
-          {view === "home" ? <Dashboard date={date} data={data} onAsk={ask} /> : view === "assignments" ? <Assignments list={classroom?.assignments ?? []} note={classroomNote} onChange={changeAssignment} onBack={() => setView("home")} /> : (
+          {view === "home" ? <Dashboard date={date} data={data} onAsk={ask} /> : view === "assignments" ? <Assignments list={classroom?.assignments ?? []} note={classroomNote} onChange={changeAssignment} onBack={() => setView("home")} /> : view === "mail" ? <Mail linked={sources.some((s) => s.id === "gmail" && s.consent)} onBack={() => setView("home")} /> : (
             <div className="p-6">
               <button onClick={() => setView("home")} className="mb-2 text-sm text-mute hover:text-fg">Back to calendar</button>
               <h2 className="mb-3 text-xl font-semibold capitalize">{view}</h2>

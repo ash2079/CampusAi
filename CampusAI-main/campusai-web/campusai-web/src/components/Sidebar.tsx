@@ -8,6 +8,7 @@ const nav: { v: View; label: string; Icon: React.ElementType }[] = [
   { v: "grades", label: "Grades", Icon: Award }, { v: "courses", label: "Courses", Icon: Library },
   { v: "assignments", label: "Assignments", Icon: FileText }, { v: "fees", label: "Fees", Icon: IndianRupee },
   { v: "attendance", label: "Attendance", Icon: UserCheck },
+  { v: "mail", label: "Mail", Icon: Mail },
 ];
 
 export default function Sidebar({ open, selected, onSelect, view, onView, sources, onSource, onLogout }: {

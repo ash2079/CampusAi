@@ -29,12 +29,13 @@ def chat():
         if saved:
             context += "\n\n### Saved portal data\n" + "\n".join(
                 f"{r['entity']}: {json.dumps(r['data'])}" for r in saved)
-        for fetch in (gs.classroom_context, gs.gmail_context):
-            try:
-                context += "\n\n" + fetch(g.user_id)
-            except Exception as e:
-                print("[google]", e)
-                name = fetch.__name__.split("_")[0].title()
-                context += f"\n\n{name} could not be loaded right now. Tell the student if the question needs it."
+    for feature, fetch in (("classroom", gs.classroom_context), ("gmail", gs.gmail_context)):
+        if not rec.is_granted(g.user_id, feature):
+            continue
+        try:
+            context += "\n\n" + fetch(g.user_id)
+        except Exception as e:
+            print("[google]", e)
+            context += f"\n\n{feature.title()} could not be loaded right now. Tell the student if the question needs it."
 
     return jsonify({"reply": ask_gemini(user_message, context.strip())})

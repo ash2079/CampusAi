@@ -5,6 +5,9 @@ from services.auth_service import db, SECRET
 from services.records_service import _fernet
 from services import overrides_service
 from datetime import datetime, timedelta, timezone
+import base64
+from concurrent.futures import ThreadPoolExecutor
+from html import unescape
 
 
 P = "https://www.googleapis.com/auth/"
@@ -71,17 +74,57 @@ def _get(token, url, **params):
     r.raise_for_status()
     return r.json()
 
+GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me"
+MAIL_QUERY = "from:mitwpu.edu.in newer_than:14d"
+MAIL_LIMIT, CHAT_MAILS, CHAT_BODY_CHARS = 25, 10, 1500
+
+class GmailError(Exception):
+    pass
+
+def _plain_text(part):
+    """First text/plain body in the message tree, or "" (the snippet is used instead)."""
+    if part.get("filename"):
+        return ""   # attachments are never read
+    if part.get("mimeType") == "text/plain":
+        data = part.get("body", {}).get("data", "")
+        return base64.urlsafe_b64decode(data + "=" * (-len(data) % 4)).decode("utf-8", "replace")
+    return next(filter(None, map(_plain_text, part.get("parts", []))), "")
+
+def _mail(token, message_id, account):
+    d = _get(token, f"{GMAIL}/messages/{message_id}", format="full")
+    h = {x["name"].lower(): x["value"] for x in d["payload"].get("headers", [])}
+    return {"id": d["id"], "from": h.get("from", ""), "subject": h.get("subject") or "(no subject)",
+            "time": int(d["internalDate"]), "snippet": unescape(d.get("snippet", "")),
+            "unread": "UNREAD" in d.get("labelIds", []), "body": _plain_text(d["payload"]),
+            "link": f"https://mail.google.com/mail/?{urlencode({'authuser': account})}#all/{d['threadId']}"}
+
+def gmail_messages(user_id, limit=MAIL_LIMIT):
+    """Recent college mail, newest first. Fetched live, never stored."""
+    if "gmail" not in connected(user_id):
+        return {"connected": False, "messages": []}
+    try:
+        tok = _access(user_id, "gmail")
+        if not tok:
+            raise GmailError("Google sign-in failed. Reconnect Gmail.")
+        account = _get(tok, f"{GMAIL}/profile")["emailAddress"]
+        ids = [m["id"] for m in _get(tok, f"{GMAIL}/messages", q=MAIL_QUERY, maxResults=limit).get("messages", [])]
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            mails = list(pool.map(lambda i: _mail(tok, i, account), ids))
+    except requests.RequestException as e:
+        print("[gmail]", e)
+        raise GmailError("Could not reach Gmail.") from e
+    return {"connected": True, "messages": mails}
+
 def gmail_context(user_id):
-    tok = _access(user_id, "gmail")
-    if not tok:
+    r = gmail_messages(user_id, CHAT_MAILS)
+    if not r["connected"]:
         return ""
-    base = "https://gmail.googleapis.com/gmail/v1/users/me/messages"
-    out = []
-    for m in _get(tok, base, q="from:mitwpu.edu.in newer_than:14d", maxResults=10).get("messages", []):
-        d = _get(tok, f"{base}/{m['id']}", format="metadata", metadataHeaders=["Subject", "From", "Date"])
-        h = {x["name"]: x["value"] for x in d["payload"]["headers"]}
-        out.append(f"{h.get('Date')} | {h.get('From')} | {h.get('Subject')} | {d.get('snippet')}")
-    return "### College email\n" + "\n".join(out)
+    out = ["### College email from the last 14 days (newest 10 at most)"]
+    for m in r["messages"]:
+        when = datetime.fromtimestamp(m["time"] / 1000, IST).strftime("%d %b %Y %H:%M IST")
+        text = (m["body"] or m["snippet"]).strip()[:CHAT_BODY_CHARS]
+        out.append(f"{when} | {m['from']} | {m['subject']}\n{text}")
+    return "\n\n".join(out)
 
 IST = timezone(timedelta(hours=5, minutes=30))   # fixed offset: India has no daylight saving
 DONE = {"TURNED_IN", "RETURNED"}

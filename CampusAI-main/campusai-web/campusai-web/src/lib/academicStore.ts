@@ -10,8 +10,9 @@ export const hhmm = (h: number) => `${String(Math.floor(h)).padStart(2, "0")}:${
 export const TODAY = iso(new Date());
 export const NOW = new Date().getHours() + new Date().getMinutes() / 60;
 
+
 export type Tone = "blue" | "gray" | "coral";
-export type View = "home" | "grades" | "courses" | "assignments" | "fees" | "attendance";
+export type View = "home" | "grades" | "courses" | "assignments" | "fees" | "attendance" | "mail";
 export interface Block { id: string; date: string; start: number; end: number; title: string; sub: string; tone: Tone }
 export interface Row { title: string; sub?: string; right: string; danger?: boolean }
 export interface Source { id: string; name: string; consent: boolean; lastSynced: string; note: string }
@@ -19,13 +20,14 @@ export interface Source { id: string; name: string; consent: boolean; lastSynced
 export interface Rec { entity: string; ext_id: string; source: string; date: string | null; synced_at: number; data: Record<string, any> }
 export interface StudentData {
   demo: boolean; syncedAt: number | null; blocksOn: (d: string) => Block[];
-  dueSoon: Row[]; events: Row[]; sections: Record<Exclude<View, "home">, Row[]>;
+  dueSoon: Row[]; events: Row[]; sections: Record<Exclude<View, "home" | "mail">, Row[]>;
+
 }
 
 export const sources: Source[] = [
   { id: "ext", name: "CampusAI Extension", consent: false, lastSynced: "", note: "Portal data (fees, timetable, attendance, results) is read only while the extension is on and only from those pages." },
   { id: "classroom", name: "Google Classroom", consent: false, lastSynced: "Not connected", note: "Courses and assignments." },
-  { id: "gmail", name: "Gmail", consent: false, lastSynced: "Not connected", note: "College mail summaries. Coming soon." },
+  { id: "gmail", name: "Gmail", consent: false, lastSynced: "Not connected", note: "Mail from mitwpu.edu.in, last 14 days. Read only, never stored." },
   { id: "nblm", name: "NotebookLM", consent: false, lastSynced: "Not connected", note: "Study notebooks. Coming soon." },
   { id: "notepad", name: "Notepad", consent: false, lastSynced: "Not connected", note: "Personal notes. Coming soon." },
 ];

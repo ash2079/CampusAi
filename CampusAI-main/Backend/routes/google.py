@@ -19,6 +19,19 @@ def assignments():
     except gs.ClassroomError as e:
         return jsonify(error=str(e)), 502
     
+@google_bp.get("/api/google/gmail/messages")
+@require_auth(("web",))
+def mail():
+    if not rec.is_granted(g.user_id, "gmail"):
+        return jsonify(connected=False, messages=[])
+    try:
+        r = gs.gmail_messages(g.user_id)
+    except gs.GmailError as e:
+        return jsonify(error=str(e)), 502
+    for m in r["messages"]:
+        m.pop("body")   # the list shows snippets only
+    return jsonify(r)
+
 @google_bp.put("/api/google/classroom/overrides")
 @require_auth(("web",))
 def override():
